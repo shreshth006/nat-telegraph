@@ -152,3 +152,9 @@ For each network incident the agent:
   - the router's default answer for these checks was a generic model's free text, which was refused;
   - `SERVER_UPTIME_MONITOR_GENERAL` and `API_HEALTH_CHECK_GENERAL` were only "registered" on the node (no input schema), so nothing could be bought for them;
   - the inputs now follow the node's published schemas (`host` for TLS; `name` and `record_type` for DNS).
+
+## Service-assurance & operator CLIs
+
+- **Retailer endpoint assurance:** `python -m nat_telegraph.retail_assurance --endpoints workloads/retail-endpoints.json --out results/retail-assurance.json --cycles 1` (supports `--interval` and `--webhook` alerts; NAT config in `configs/retail-assurance-agent.yml`; details in [`examples/retail-assurance/README.md`](examples/retail-assurance/README.md)).
+- **Escrow & receipt analytics:** `python -m nat_telegraph.ledger --receipts results/*-receipts.jsonl` — inspects on-node escrow balance and usable vs wasted spend per provider.
+- **Active provider discovery:** `python -m nat_telegraph.providers --intent SSL_VERIFICATION_CERT` — lists active, non-retired miners and their min USDC price.
