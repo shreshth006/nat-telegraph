@@ -4,13 +4,15 @@ from __future__ import annotations
 import datetime as dt
 import json
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from nat_telegraph.retail_assurance import (
     assess_endpoint,
     cert_days_remaining,
     render_markdown,
     run_cycles,
+    run_probe,
+    send_webhook_alert,
 )
 
 
@@ -128,3 +130,28 @@ def test_predictive_30_day_cert_expiry_flagged(tmp_path: Path):
     assert logged["type"] == "tls_expiring_soon"
     md = render_markdown(report)
     assert "expiring_soon" in md
+
+
+def test_run_probe_uses_ask_reliable_and_preserves_rebuy():
+    from nat_telegraph.client import TelegraphClient
+    client = TelegraphClient(private_key="0x" + "11" * 32)
+    ans = _mock_answer("6255", {"certificate_valid": True}, receipt_hash="0x99")
+    ans["rebought_from"] = {"miner_id": "6274", "problem": "no fields"}
+
+    ep = {"domain": "www.walmart.com", "url": "https://www.walmart.com", "health_url": "https://www.walmart.com"}
+    with patch.object(client, "ask_reliable", return_value=ans) as mock_rel:
+        out = run_probe(client, "tls", ep, fallback_miners=["6255"])
+        assert out["served_by"] == "6255"
+        assert out["rebought_from"]["miner_id"] == "6274"
+        mock_rel.assert_called_once()
+
+
+def test_send_webhook_alert_posts_payload():
+    assert send_webhook_alert("https://example.com/hook", []) is False
+    with patch("nat_telegraph.retail_assurance.httpx.post") as post_mock:
+        post_mock.return_value = MagicMock(is_success=True)
+        ok = send_webhook_alert("https://example.com/hook", [{"type": "confirmed_failure", "domain": "expired.badssl.com", "check": "tls"}])
+        assert ok is True
+        sent_json = post_mock.call_args.kwargs["json"]
+        assert "expired.badssl.com" in sent_json["text"]
+        assert len(sent_json["alerts"]) == 1
